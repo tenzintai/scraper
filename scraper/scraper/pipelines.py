@@ -12,7 +12,7 @@ from .alerts import notify
 class CleanPipeline:
     """Normalise fields: price strings like '£1,299.00' -> Decimal('1299.00')."""
 
-    def process_item(self, item, spider):
+    def process_item(self, item):
         if not item.get("url") or not item.get("title"):
             raise DropItem("missing url/title")
         item["title"] = item["title"].strip()
@@ -44,9 +44,12 @@ class PostgresPipeline:
         if not dsn:
             raise RuntimeError("DATABASE_URL is not set")
         s = crawler.settings
-        return cls(dsn, s.getfloat("ALERT_MIN_PRICE_CHANGE_PCT"), s.getbool("ALERT_ON_NEW_ITEMS"))
+        obj = cls(dsn, s.getfloat("ALERT_MIN_PRICE_CHANGE_PCT"), s.getbool("ALERT_ON_NEW_ITEMS"))
+        obj.crawler = crawler
+        return obj
 
-    def open_spider(self, spider):
+    def open_spider(self):
+        spider = self.crawler.spider
         # prepare_threshold=None -> no server-side prepared statements, which keeps
         # this working through Supabase's transaction pooler and Neon's pooler.
         self.conn = psycopg.connect(self.dsn, autocommit=True, prepare_threshold=None)
@@ -56,7 +59,8 @@ class PostgresPipeline:
         self.stats = {"items": 0, "new": 0, "changes": 0}
         self.alerts = []
 
-    def process_item(self, item, spider):
+    def process_item(self, item):
+        spider = self.crawler.spider
         c = self.conn
         self.stats["items"] += 1
         row = c.execute(
@@ -108,7 +112,8 @@ class PostgresPipeline:
             self._history(item_id, item)
         return item
 
-    def close_spider(self, spider):
+    def close_spider(self):
+        spider = self.crawler.spider
         errors = spider.crawler.stats.get_value("log_count/ERROR", 0)
         status = "finished" if errors == 0 else "finished_with_errors"
         self.conn.execute(

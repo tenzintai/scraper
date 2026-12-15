@@ -1,0 +1,72 @@
+# News sources for the `news` spider.
+# Add a site: copy a block, give it a name and one or more feed URLs.
+# Remove a site: delete its block (or put # in front of each line).
+#
+# Sites with no working RSS of their own use a Google News search feed:
+#   https://news.google.com/rss/search?q=when:24h+site:DOMAIN&hl=en-US&gl=US&ceid=US:en
+# Those give headline + link only (no summary), max 100 stories per check.
+
+sources:
+  - name: RFA
+    feeds:
+      - https://www.rfa.org/arc/outboundfeeds/english/rss/
+
+  - name: The Economist
+    feeds:
+      - https://www.economist.com/latest/rss.xml
+
+  - name: Foreign Policy
+    feeds:
+      - https://foreignpolicy.com/feed/
+
+  - name: Washington Post
+    feeds:
+      - https://www.washingtonpost.com/arcio/rss/
+
+  - name: The Times
+    feeds:
+      - https://news.google.com/rss/search?q=when:24h+site:thetimes.com&hl=en-GB&gl=GB&ceid=GB:en
+
+  - name: CNN
+    feeds:
+      - https://news.google.com/rss/search?q=when:24h+site:cnn.com&hl=en-US&gl=US&ceid=US:en
+
+  - name: Hindustan Times
+    feeds:
+      - https://news.google.com/rss/search?q=when:24h+site:hindustantimes.com&hl=en-IN&gl=IN&ceid=IN:en
+
+  - name: Wall Street Journal
+    feeds:
+      - https://feeds.content.dowjones.io/public/rss/RSSWorldNews
+      - https://feeds.content.dowjones.io/public/rss/RSSUSnews
+      - https://feeds.content.dowjones.io/public/rss/socialpoliticsfeed
+      - https://feeds.content.dowjones.io/public/rss/RSSMarketsMain
+      - https://feeds.content.dowjones.io/public/rss/RSSOpinion
+
+  - name: Associated Press
+    feeds:
+      - https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-US&gl=US&ceid=US:en
+
+  - name: Reuters
+    feeds:
+      - https://news.google.com/rss/search?q=when:24h+site:reuters.com&hl=en-US&gl=US&ceid=US:en
+
+  - name: France24
+    feeds:
+      - https://www.france24.com/en/rss
+
+  - name: Bloomberg
+    feeds:
+      - https://www.bloomberg.com/feeds/news.rss
+      - https://www.bloomberg.com/feeds/politics/news.rss
+      - https://www.bloomberg.com/feeds/economics/news.rss
+      - https://www.bloomberg.com/feeds/markets/news.rss
+      - https://www.bloomberg.com/feeds/technology/news.rss
+
+  - name: The Atlantic
+    feeds:
+      - https://www.theatlantic.com/feed/all/
+
+  - name: Kyodo News
+    feeds:
+      - https://news.google.com/rss/search?q=when:24h+site:english.kyodonews.net&hl=en-US&gl=US&ceid=US:en

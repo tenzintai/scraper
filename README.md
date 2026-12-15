@@ -1,5 +1,26 @@
 # scrape-stack
 
+## News monitor (main job)
+
+Every hour, `.github/workflows/news.yml` reads every feed in `scraper/feeds.yaml` (14 sources),
+saves new articles to the `articles` table, and alerts Discord/email when a new article matches a keyword.
+The dashboard home page lists all articles, lets you search and filter them, and lets you add or remove keywords.
+
+Setup: run `db/news_schema.sql` once in the Supabase SQL Editor. It uses the same secrets as below.
+
+- **Add or remove a site:** edit `scraper/feeds.yaml`.
+- **Keywords:** add them on the dashboard, or in SQL: `insert into keywords (keyword) values ('tibet');`
+  Matching ignores capitals and catches word starts ("tibet" also matches "Tibetan").
+- **Storage:** articles older than `RETENTION_DAYS` (default 365, set under Actions → Variables) are deleted.
+- **Feed health:** a feed that fails 3 runs in a row sends one alert. The dashboard shows each feed's status.
+- **Test one source:** Actions → news → Run workflow → only = `Reuters`.
+- Sites without their own working RSS (Reuters, AP, CNN, Hindustan Times, The Times, Kyodo) come through
+  Google News search feeds: headline + link only, up to 100 stories per check.
+
+---
+
+## Price tracker (example)
+
 Scrapy on GitHub Actions (cron) → Postgres (Neon or Supabase) → Next.js dashboard on Vercel → alerts to Discord / email.
 
 ```

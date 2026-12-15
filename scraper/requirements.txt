@@ -2,3 +2,5 @@ scrapy>=2.20
 psycopg[binary]>=3.2
 requests>=2.32
 python-dotenv>=1.0
+feedparser>=6.0
+pyyaml>=6.0

@@ -5,7 +5,13 @@ export const metadata = { title: "Scrape Dashboard" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <nav>
+          <a href="/">News</a>
+          <a href="/prices">Price tracker</a>
+        </nav>
+        {children}
+      </body>
     </html>
   );
 }

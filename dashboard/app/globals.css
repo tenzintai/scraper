@@ -26,3 +26,11 @@ a { color: var(--blue); text-decoration: none; }
 form { display: flex; gap: 8px; margin-bottom: 10px; }
 input { background: var(--card); border: 1px solid var(--line); color: var(--text); padding: 7px 10px; border-radius: 8px; width: 280px; }
 button { background: #222833; color: var(--text); border: 1px solid var(--line); padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+nav { display: flex; gap: 18px; max-width: 1200px; margin: 0 auto; padding: 16px 20px 0; }
+nav a { color: var(--muted); font-weight: 500; }
+nav a:hover { color: var(--text); }
+td.wrap { white-space: normal; max-width: 720px; }
+.small { font-size: 12px; }
+select { background: var(--card); border: 1px solid var(--line); color: var(--text); padding: 7px 10px; border-radius: 8px; }
+form { flex-wrap: wrap; }
+button.pill { border: 1px solid var(--line); }

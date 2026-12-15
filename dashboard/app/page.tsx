@@ -1,93 +1,136 @@
 import { sql } from "@/lib/db";
+import { addKeyword, removeKeyword } from "./actions";
 
-export const dynamic = "force-dynamic"; // always read fresh data
+export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 100;
 
 const fmt = (d: Date | null) =>
   d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : "—";
 
-const EVENT_LABEL: Record<string, string> = {
-  new_item: "🆕 New", price_drop: "📉 Price drop", price_rise: "📈 Price rise",
-  back_in_stock: "✅ Back in stock", out_of_stock: "❌ Out of stock",
-};
+type Search = { q?: string; source?: string; matches?: string; page?: string };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q = "" } = await searchParams;
-  const like = `%${q}%`;
+export default async function NewsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const { q = "", source = "", matches = "", page = "1" } = await searchParams;
+  const pageNum = Math.max(1, parseInt(page) || 1);
 
-  const [[totals], runs, events, items] = await Promise.all([
-    sql`SELECT
-          (SELECT count(*) FROM items)::int AS items,
-          (SELECT count(*) FROM items WHERE in_stock)::int AS in_stock,
-          (SELECT count(*) FROM events WHERE created_at > now() - interval '24 hours' AND kind <> 'new_item')::int AS changes_24h,
-          (SELECT max(finished_at) FROM runs) AS last_run`,
-    sql`SELECT * FROM runs ORDER BY started_at DESC LIMIT 10`,
-    sql`SELECT e.*, i.title, i.url FROM events e JOIN items i ON i.id = e.item_id
-        WHERE e.kind <> 'new_item' ORDER BY e.created_at DESC LIMIT 25`,
-    sql`SELECT i.*,
-          (SELECT min(price) FROM price_history h WHERE h.item_id = i.id) AS low,
-          (SELECT max(price) FROM price_history h WHERE h.item_id = i.id) AS high
-        FROM items i WHERE i.title ILIKE ${like}
-        ORDER BY i.last_seen DESC LIMIT 100`,
+  const conds = [sql`true`];
+  if (source) conds.push(sql`a.source = ${source}`);
+  if (q) conds.push(sql`(a.title ILIKE ${"%" + q + "%"} OR a.summary ILIKE ${"%" + q + "%"})`);
+  if (matches)
+    conds.push(sql`EXISTS (SELECT 1 FROM keywords k WHERE k.active
+                     AND (a.title ILIKE '%' || k.keyword || '%' OR a.summary ILIKE '%' || k.keyword || '%'))`);
+  const where = conds.reduce((acc, c) => sql`${acc} AND ${c}`);
+
+  const [articles, [counts], sources, keywords, feeds] = await Promise.all([
+    sql`SELECT a.* FROM articles a WHERE ${where}
+        ORDER BY COALESCE(a.published_at, a.first_seen) DESC
+        LIMIT ${PAGE_SIZE + 1} OFFSET ${(pageNum - 1) * PAGE_SIZE}`,
+    sql`SELECT count(*)::int AS total,
+               count(*) FILTER (WHERE first_seen > now() - interval '24 hours')::int AS last24,
+               (SELECT max(finished_at) FROM runs WHERE spider = 'news') AS last_run
+        FROM articles`,
+    sql`SELECT source, count(*)::int AS n FROM articles GROUP BY source ORDER BY source`,
+    sql`SELECT * FROM keywords ORDER BY keyword`,
+    sql`SELECT * FROM feed_status ORDER BY consecutive_failures DESC, source`,
   ]);
+
+  const hasNext = articles.length > PAGE_SIZE;
+  const rows = articles.slice(0, PAGE_SIZE);
+  const failing = feeds.filter((f) => f.consecutive_failures > 0).length;
+  const link = (p: Partial<Search>) => {
+    const s = new URLSearchParams({ q, source, matches, page: String(pageNum), ...p } as Record<string, string>);
+    for (const [k, v] of [...s.entries()]) if (!v || (k === "page" && v === "1")) s.delete(k);
+    const str = s.toString();
+    return str ? `/?${str}` : "/";
+  };
 
   return (
     <main>
-      <h1>Scrape Dashboard</h1>
-      <div className="sub">Last run finished: {fmt(totals.last_run)}</div>
+      <h1>News monitor</h1>
+      <div className="sub">Last check: {fmt(counts.last_run)} · checks every hour</div>
 
       <div className="stats">
-        <div className="stat"><div className="v">{totals.items}</div><div className="l">Tracked items</div></div>
-        <div className="stat"><div className="v">{totals.in_stock}</div><div className="l">In stock</div></div>
-        <div className="stat"><div className="v">{totals.changes_24h}</div><div className="l">Changes (24h)</div></div>
-        <div className="stat"><div className="v">{runs.length ? runs[0].items_scraped : 0}</div><div className="l">Items in last run</div></div>
+        <div className="stat"><div className="v">{counts.total.toLocaleString()}</div><div className="l">Articles stored</div></div>
+        <div className="stat"><div className="v">{counts.last24.toLocaleString()}</div><div className="l">New in last 24h</div></div>
+        <div className="stat"><div className="v">{sources.length}</div><div className="l">Sources</div></div>
+        <div className="stat"><div className="v" style={{ color: failing ? "var(--red)" : undefined }}>{failing}</div><div className="l">Feeds failing</div></div>
       </div>
 
-      <h2>Recent changes</h2>
+      <h2>Keywords</h2>
+      <div className="card" style={{ padding: 14 }}>
+        <div className="sub" style={{ marginBottom: 10 }}>
+          New articles matching these are sent to Discord / email. Matching ignores capitals and catches word starts
+          (“tibet” also matches “Tibetan”).
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+          {keywords.length === 0 && <span className="sub">No keywords yet: nothing is alerted, everything is still saved.</span>}
+          {keywords.map((k) => (
+            <form key={k.id} action={removeKeyword} style={{ margin: 0 }}>
+              <input type="hidden" name="id" value={k.id} />
+              <button className="pill" title="Remove">{k.keyword} ✕</button>
+            </form>
+          ))}
+        </div>
+        <form action={addKeyword} style={{ margin: 0 }}>
+          <input name="keyword" placeholder="Add keyword or phrase…" required minLength={2} />
+          <button>Add</button>
+        </form>
+      </div>
+
+      <h2>Articles</h2>
+      <form>
+        <input name="q" placeholder="Search headlines & summaries…" defaultValue={q} />
+        <select name="source" defaultValue={source}>
+          <option value="">All sources</option>
+          {sources.map((s) => <option key={s.source} value={s.source}>{s.source} ({s.n})</option>)}
+        </select>
+        <label className="sub" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <input type="checkbox" name="matches" value="1" defaultChecked={!!matches} style={{ width: "auto" }} /> keyword matches only
+        </label>
+        <button>Filter</button>
+        {(q || source || matches) && <a href="/" style={{ alignSelf: "center" }}>Clear</a>}
+      </form>
       <div className="card">
         <table>
-          <thead><tr><th>When</th><th>Event</th><th>Item</th><th>Old</th><th>New</th></tr></thead>
+          <thead><tr><th>Published</th><th>Source</th><th>Headline</th></tr></thead>
           <tbody>
-            {events.length === 0 && <tr><td colSpan={5} className="sub">No changes yet — they appear after the second run.</td></tr>}
-            {events.map((e) => (
-              <tr key={e.id}>
-                <td>{fmt(e.created_at)}</td>
-                <td className={e.kind === "price_drop" ? "down" : e.kind === "price_rise" ? "up" : ""}>{EVENT_LABEL[e.kind] ?? e.kind}</td>
-                <td className="t"><a href={e.url} target="_blank">{e.title}</a></td>
-                <td>{e.old_value}</td><td>{e.new_value}</td>
+            {rows.length === 0 && <tr><td colSpan={3} className="sub">No articles yet. They appear after the first run.</td></tr>}
+            {rows.map((a) => (
+              <tr key={a.id}>
+                <td>{fmt(a.published_at ?? a.first_seen)}</td>
+                <td>{a.source}</td>
+                <td className="t wrap">
+                  <a href={a.url} target="_blank" rel="noreferrer">{a.title}</a>
+                  {a.summary && <div className="sub small">{a.summary.slice(0, 220)}{a.summary.length > 220 ? "…" : ""}</div>}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-
-      <h2>Items</h2>
-      <form><input name="q" placeholder="Search title…" defaultValue={q} /><button>Search</button></form>
-      <div className="card">
-        <table>
-          <thead><tr><th>Title</th><th>Price</th><th>Low</th><th>High</th><th>Stock</th><th>Source</th><th>Last seen</th></tr></thead>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.id}>
-                <td className="t"><a href={i.url} target="_blank">{i.title}</a></td>
-                <td>{i.price}</td><td>{i.low}</td><td>{i.high}</td>
-                <td>{i.in_stock == null ? "—" : <span className={`pill ${i.in_stock ? "ok" : "bad"}`}>{i.in_stock ? "In stock" : "Out"}</span>}</td>
-                <td>{i.source}</td><td>{fmt(i.last_seen)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div style={{ display: "flex", gap: 16, marginTop: 10 }}>
+        {pageNum > 1 && <a href={link({ page: String(pageNum - 1) })}>← Newer</a>}
+        {hasNext && <a href={link({ page: String(pageNum + 1) })}>Older →</a>}
       </div>
 
-      <h2>Runs</h2>
+      <h2>Feed health</h2>
       <div className="card">
         <table>
-          <thead><tr><th>Spider</th><th>Started</th><th>Status</th><th>Items</th><th>New</th><th>Changes</th><th>Errors</th></tr></thead>
+          <thead><tr><th>Source</th><th>Status</th><th>Last items</th><th>Last OK</th><th>Feed</th></tr></thead>
           <tbody>
-            {runs.map((r) => (
-              <tr key={r.id}>
-                <td>{r.spider}</td><td>{fmt(r.started_at)}</td>
-                <td><span className={`pill ${r.status === "finished" ? "ok" : "bad"}`}>{r.status}</span></td>
-                <td>{r.items_scraped}</td><td>{r.new_items}</td><td>{r.changes}</td><td>{r.errors}</td>
+            {feeds.length === 0 && <tr><td colSpan={5} className="sub">Shows up after the first run.</td></tr>}
+            {feeds.map((f) => (
+              <tr key={f.feed_url}>
+                <td>{f.source}</td>
+                <td>
+                  {f.consecutive_failures === 0
+                    ? <span className="pill ok">OK</span>
+                    : <span className="pill bad" title={f.last_error ?? ""}>Failing ×{f.consecutive_failures}</span>}
+                </td>
+                <td>{f.last_items}</td>
+                <td>{fmt(f.last_ok)}</td>
+                <td className="t small"><a href={f.feed_url} target="_blank" rel="noreferrer">{f.feed_url}</a></td>
               </tr>
             ))}
           </tbody>
