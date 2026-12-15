@@ -1,9 +1,10 @@
 name: scrape
 
+# Book-price demo. Manual only now (the hourly news workflow is the main one).
+# To schedule it again, uncomment the two schedule lines.
 on:
-  schedule:
-    # Every 6 hours (cron is UTC). 00:30, 06:30, 12:30, 18:30 UTC = 06:00/12:00/18:00/00:00 IST
-    - cron: "30 */6 * * *"
+  # schedule:
+  #   - cron: "30 */6 * * *"
   workflow_dispatch:
     inputs:
       spider:
@@ -21,11 +22,6 @@ jobs:
   crawl:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # Add more spiders here to run them in parallel on schedule
-        spider: [books]
     defaults:
       run:
         working-directory: scraper
@@ -40,10 +36,12 @@ jobs:
       ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
       ALERT_ON_NEW_ITEMS: ${{ vars.ALERT_ON_NEW_ITEMS || 'false' }}
       ALERT_MIN_PRICE_CHANGE_PCT: ${{ vars.ALERT_MIN_PRICE_CHANGE_PCT || '1' }}
+      SPIDER: ${{ github.event.inputs.spider || 'books' }}
+      MAX_PAGES: ${{ github.event.inputs.max_pages }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -53,17 +51,18 @@ jobs:
 
       - name: Run spider
         run: |
-          SPIDER="${{ github.event.inputs.spider || matrix.spider }}"
-          ARGS=""
-          if [ -n "${{ github.event.inputs.max_pages }}" ]; then ARGS="-a max_pages=${{ github.event.inputs.max_pages }}"; fi
-          scrapy crawl "$SPIDER" $ARGS -s LOG_FILE=crawl.log -s LOG_LEVEL=INFO
-          tail -n 40 crawl.log
+          set -o pipefail
+          if [ -n "$MAX_PAGES" ]; then
+            scrapy crawl "$SPIDER" -a max_pages="$MAX_PAGES" -s LOG_LEVEL=INFO 2>&1 | tee crawl.log
+          else
+            scrapy crawl "$SPIDER" -s LOG_LEVEL=INFO 2>&1 | tee crawl.log
+          fi
 
       - name: Upload log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: crawl-log-${{ matrix.spider }}
+          name: crawl-log
           path: scraper/crawl.log
           retention-days: 7
 
@@ -71,5 +70,5 @@ jobs:
         if: failure() && env.DISCORD_WEBHOOK_URL != ''
         run: |
           curl -sS -H "Content-Type: application/json" \
-            -d "{\"content\": \"🚨 **Scrape failed** (${{ matrix.spider }}) — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+            -d "{\"content\": \"🚨 **Scrape failed** ($SPIDER) — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
             "$DISCORD_WEBHOOK_URL"
