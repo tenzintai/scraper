@@ -1,0 +1,73 @@
+name: scrape
+
+on:
+  schedule:
+    - cron: "30 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      spider:
+        description: "Spider to run"
+        default: "books"
+      max_pages:
+        description: "Limit pages (blank = all)"
+        default: ""
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        spider: [books]
+    defaults:
+      run:
+        working-directory: scraper
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      SMTP_FROM: ${{ secrets.SMTP_FROM }}
+      ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+      ALERT_ON_NEW_ITEMS: ${{ vars.ALERT_ON_NEW_ITEMS || 'false' }}
+      ALERT_MIN_PRICE_CHANGE_PCT: ${{ vars.ALERT_MIN_PRICE_CHANGE_PCT || '1' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scraper/requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      - name: Run spider
+        run: |
+          SPIDER="${{ github.event.inputs.spider || matrix.spider }}"
+          ARGS=""
+          if [ -n "${{ github.event.inputs.max_pages }}" ]; then ARGS="-a max_pages=${{ github.event.inputs.max_pages }}"; fi
+          scrapy crawl "$SPIDER" $ARGS -s LOG_FILE=crawl.log -s LOG_LEVEL=INFO
+          tail -n 40 crawl.log
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crawl-log-${{ matrix.spider }}
+          path: scraper/crawl.log
+          retention-days: 7
+
+      - name: Alert on failure
+        if: failure() && env.DISCORD_WEBHOOK_URL != ''
+        run: |
+          curl -sS -H "Content-Type: application/json" \
+            -d "{\"content\": \"🚨 **Scrape failed** (${{ matrix.spider }}) — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+            "$DISCORD_WEBHOOK_URL"
