@@ -1,15 +1,22 @@
 import postgres from "postgres";
 
-// Works with Neon or Supabase. Use the *pooled* connection string on Vercel.
-// prepare:false is required for transaction-mode poolers (Supabase :6543, PgBouncer).
-const globalForDb = globalThis as unknown as { sql?: ReturnType<typeof postgres> };
+type Sql = ReturnType<typeof postgres>;
 
-export const sql =
-  globalForDb.sql ??
-  postgres(process.env.DATABASE_URL!, {
-    ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL ?? "") ? false : "require",
-    prepare: false,
+// Opens a fresh connection for each request and always closes it.
+// Keeping one connection open between requests can hang on Vercel: the function
+// is frozen while idle, the connection goes stale, and the next query waits forever.
+export async function withDb<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set in Vercel → Settings → Environment Variables");
+  const sql = postgres(url, {
+    ssl: /localhost|127\.0\.0\.1/.test(url) ? false : "require",
+    prepare: false, // required for Supabase's transaction pooler (port 6543)
     max: 1,
+    connect_timeout: 10,
   });
-
-if (process.env.NODE_ENV !== "production") globalForDb.sql = sql;
+  try {
+    return await fn(sql);
+  } finally {
+    await sql.end({ timeout: 2 }).catch(() => {});
+  }
+}

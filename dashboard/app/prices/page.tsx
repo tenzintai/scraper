@@ -1,4 +1,4 @@
-import { sql } from "@/lib/db";
+import { withDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic"; // always read fresh data
 
@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const { q = "" } = await searchParams;
   const like = `%${q}%`;
 
-  const [[totals], runs, events, items] = await Promise.all([
+  const [[totals], runs, events, items] = await withDb((sql) => Promise.all([
     sql`SELECT
           (SELECT count(*) FROM items)::int AS items,
           (SELECT count(*) FROM items WHERE in_stock)::int AS in_stock,
@@ -28,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           (SELECT max(price) FROM price_history h WHERE h.item_id = i.id) AS high
         FROM items i WHERE i.title ILIKE ${like}
         ORDER BY i.last_seen DESC LIMIT 100`,
-  ]);
+  ]));
 
   return (
     <main>

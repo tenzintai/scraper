@@ -1,4 +1,4 @@
-import { sql } from "@/lib/db";
+import { withDb } from "@/lib/db";
 import { addKeyword, removeKeyword } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -14,26 +14,28 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
   const { q = "", source = "", matches = "", page = "1" } = await searchParams;
   const pageNum = Math.max(1, parseInt(page) || 1);
 
-  const conds = [sql`true`];
-  if (source) conds.push(sql`a.source = ${source}`);
-  if (q) conds.push(sql`(a.title ILIKE ${"%" + q + "%"} OR a.summary ILIKE ${"%" + q + "%"})`);
-  if (matches)
-    conds.push(sql`EXISTS (SELECT 1 FROM keywords k WHERE k.active
-                     AND (a.title ILIKE '%' || k.keyword || '%' OR a.summary ILIKE '%' || k.keyword || '%'))`);
-  const where = conds.reduce((acc, c) => sql`${acc} AND ${c}`);
+  const [articles, [counts], sources, keywords, feeds] = await withDb((sql) => {
+    const conds = [sql`true`];
+    if (source) conds.push(sql`a.source = ${source}`);
+    if (q) conds.push(sql`(a.title ILIKE ${"%" + q + "%"} OR a.summary ILIKE ${"%" + q + "%"})`);
+    if (matches)
+      conds.push(sql`EXISTS (SELECT 1 FROM keywords k WHERE k.active
+                       AND (a.title ILIKE '%' || k.keyword || '%' OR a.summary ILIKE '%' || k.keyword || '%'))`);
+    const where = conds.reduce((acc, c) => sql`${acc} AND ${c}`);
 
-  const [articles, [counts], sources, keywords, feeds] = await Promise.all([
-    sql`SELECT a.* FROM articles a WHERE ${where}
-        ORDER BY COALESCE(a.published_at, a.first_seen) DESC
-        LIMIT ${PAGE_SIZE + 1} OFFSET ${(pageNum - 1) * PAGE_SIZE}`,
-    sql`SELECT count(*)::int AS total,
-               count(*) FILTER (WHERE first_seen > now() - interval '24 hours')::int AS last24,
-               (SELECT max(finished_at) FROM runs WHERE spider = 'news') AS last_run
-        FROM articles`,
-    sql`SELECT source, count(*)::int AS n FROM articles GROUP BY source ORDER BY source`,
-    sql`SELECT * FROM keywords ORDER BY keyword`,
-    sql`SELECT * FROM feed_status ORDER BY consecutive_failures DESC, source`,
-  ]);
+    return Promise.all([
+      sql`SELECT a.* FROM articles a WHERE ${where}
+          ORDER BY COALESCE(a.published_at, a.first_seen) DESC
+          LIMIT ${PAGE_SIZE + 1} OFFSET ${(pageNum - 1) * PAGE_SIZE}`,
+      sql`SELECT count(*)::int AS total,
+                 count(*) FILTER (WHERE first_seen > now() - interval '24 hours')::int AS last24,
+                 (SELECT max(finished_at) FROM runs WHERE spider = 'news') AS last_run
+          FROM articles`,
+      sql`SELECT source, count(*)::int AS n FROM articles GROUP BY source ORDER BY source`,
+      sql`SELECT * FROM keywords ORDER BY keyword`,
+      sql`SELECT * FROM feed_status ORDER BY consecutive_failures DESC, source`,
+    ]);
+  });
 
   const hasNext = articles.length > PAGE_SIZE;
   const rows = articles.slice(0, PAGE_SIZE);

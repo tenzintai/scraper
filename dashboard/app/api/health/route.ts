@@ -21,7 +21,12 @@ export async function GET() {
     return Response.json({ ok: false, error: "DATABASE_URL is not a valid URL" });
   }
 
-  const sql = postgres(url, { ssl: "require", prepare: false, max: 1, connect_timeout: 8 });
+  const sql = postgres(url, {
+    ssl: /localhost|127\.0\.0\.1/.test(url) ? false : "require",
+    prepare: false,
+    max: 1,
+    connect_timeout: 8,
+  });
   const started = Date.now();
   try {
     const [row] = await sql`SELECT now() AS db_time, (SELECT count(*) FROM articles)::int AS articles`;
