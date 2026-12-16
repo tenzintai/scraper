@@ -14,9 +14,14 @@ export async function withDb<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
     max: 1,
     connect_timeout: 10,
   });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Database took longer than 15 seconds to answer")), 15_000);
+  });
   try {
-    return await fn(sql);
+    return await Promise.race([fn(sql), limit]);
   } finally {
+    clearTimeout(timer);
     await sql.end({ timeout: 2 }).catch(() => {});
   }
 }

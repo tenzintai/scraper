@@ -14,7 +14,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
   const { q = "", source = "", matches = "", page = "1" } = await searchParams;
   const pageNum = Math.max(1, parseInt(page) || 1);
 
-  const [articles, [counts], sources, keywords, feeds] = await withDb((sql) => {
+  const [articles, [counts], sources, keywords, feeds] = await withDb(async (sql) => {
     const conds = [sql`true`];
     if (source) conds.push(sql`a.source = ${source}`);
     if (q) conds.push(sql`(a.title ILIKE ${"%" + q + "%"} OR a.summary ILIKE ${"%" + q + "%"})`);
@@ -23,18 +23,18 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                        AND (a.title ILIKE '%' || k.keyword || '%' OR a.summary ILIKE '%' || k.keyword || '%'))`);
     const where = conds.reduce((acc, c) => sql`${acc} AND ${c}`);
 
-    return Promise.all([
-      sql`SELECT a.* FROM articles a WHERE ${where}
+    // One query at a time: Supabase's transaction pooler can stall on several at once
+    const articles = await sql`SELECT a.* FROM articles a WHERE ${where}
           ORDER BY COALESCE(a.published_at, a.first_seen) DESC
-          LIMIT ${PAGE_SIZE + 1} OFFSET ${(pageNum - 1) * PAGE_SIZE}`,
-      sql`SELECT count(*)::int AS total,
+          LIMIT ${PAGE_SIZE + 1} OFFSET ${(pageNum - 1) * PAGE_SIZE}`;
+    const counts = await sql`SELECT count(*)::int AS total,
                  count(*) FILTER (WHERE first_seen > now() - interval '24 hours')::int AS last24,
                  (SELECT max(finished_at) FROM runs WHERE spider = 'news') AS last_run
-          FROM articles`,
-      sql`SELECT source, count(*)::int AS n FROM articles GROUP BY source ORDER BY source`,
-      sql`SELECT * FROM keywords ORDER BY keyword`,
-      sql`SELECT * FROM feed_status ORDER BY consecutive_failures DESC, source`,
-    ]);
+          FROM articles`;
+    const sources = await sql`SELECT source, count(*)::int AS n FROM articles GROUP BY source ORDER BY source`;
+    const keywords = await sql`SELECT * FROM keywords ORDER BY keyword`;
+    const feeds = await sql`SELECT * FROM feed_status ORDER BY consecutive_failures DESC, source`;
+    return [articles, counts, sources, keywords, feeds] as const;
   });
 
   const hasNext = articles.length > PAGE_SIZE;

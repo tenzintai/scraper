@@ -14,21 +14,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const { q = "" } = await searchParams;
   const like = `%${q}%`;
 
-  const [[totals], runs, events, items] = await withDb((sql) => Promise.all([
-    sql`SELECT
-          (SELECT count(*) FROM items)::int AS items,
-          (SELECT count(*) FROM items WHERE in_stock)::int AS in_stock,
-          (SELECT count(*) FROM events WHERE created_at > now() - interval '24 hours' AND kind <> 'new_item')::int AS changes_24h,
-          (SELECT max(finished_at) FROM runs) AS last_run`,
-    sql`SELECT * FROM runs ORDER BY started_at DESC LIMIT 10`,
-    sql`SELECT e.*, i.title, i.url FROM events e JOIN items i ON i.id = e.item_id
-        WHERE e.kind <> 'new_item' ORDER BY e.created_at DESC LIMIT 25`,
-    sql`SELECT i.*,
-          (SELECT min(price) FROM price_history h WHERE h.item_id = i.id) AS low,
-          (SELECT max(price) FROM price_history h WHERE h.item_id = i.id) AS high
-        FROM items i WHERE i.title ILIKE ${like}
-        ORDER BY i.last_seen DESC LIMIT 100`,
-  ]));
+  const [[totals], runs, events, items] = await withDb(async (sql) => {
+    // One query at a time: Supabase's transaction pooler can stall on several at once
+    const totals = await sql`SELECT
+            (SELECT count(*) FROM items)::int AS items,
+            (SELECT count(*) FROM items WHERE in_stock)::int AS in_stock,
+            (SELECT count(*) FROM events WHERE created_at > now() - interval '24 hours' AND kind <> 'new_item')::int AS changes_24h,
+            (SELECT max(finished_at) FROM runs) AS last_run`;
+    const runs = await sql`SELECT * FROM runs ORDER BY started_at DESC LIMIT 10`;
+    const events = await sql`SELECT e.*, i.title, i.url FROM events e JOIN items i ON i.id = e.item_id
+          WHERE e.kind <> 'new_item' ORDER BY e.created_at DESC LIMIT 25`;
+    const items = await sql`SELECT i.*,
+            (SELECT min(price) FROM price_history h WHERE h.item_id = i.id) AS low,
+            (SELECT max(price) FROM price_history h WHERE h.item_id = i.id) AS high
+          FROM items i WHERE i.title ILIKE ${like}
+          ORDER BY i.last_seen DESC LIMIT 100`;
+    return [totals, runs, events, items] as const;
+  });
 
   return (
     <main>
