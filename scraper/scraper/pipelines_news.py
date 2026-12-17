@@ -59,10 +59,10 @@ class NewsPipeline:
             raise DropItem("no keyword match")
 
         row = self.conn.execute(
-            """INSERT INTO articles (source, title, url, summary, author, published_at, feed_url, matched_keywords)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """INSERT INTO articles (source, title, url, summary, content, author, published_at, feed_url, matched_keywords)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (url) DO NOTHING RETURNING id""",
-            (item["source"], item["title"], normalize_url(item["url"]), item["summary"],
+            (item["source"], item["title"], normalize_url(item["url"]), item["summary"], item.get("content") or None,
              item["author"], item["published_at"],
              "GDELT backfill" if self.backfill else item["feed_url"], hits),
         ).fetchone()

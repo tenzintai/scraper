@@ -37,3 +37,4 @@ CREATE TABLE IF NOT EXISTS feed_status (
 
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS matched_keywords TEXT[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS articles_keywords_idx ON articles USING gin (matched_keywords);
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS content TEXT;

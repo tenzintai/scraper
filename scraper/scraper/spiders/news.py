@@ -26,6 +26,7 @@ from ..keywords import load_keywords, search_query
 
 DEFAULT_FEEDS_FILE = Path(__file__).resolve().parents[2] / "feeds.yaml"
 TAG_RE = re.compile(r"<[^>]+>")
+UNSAFE_RE = re.compile(r"<(script|style|iframe|object|embed|form)\b.*?</\1\s*>|<(script|iframe|object|embed)\b[^>]*/?>", re.I | re.S)
 WS_RE = re.compile(r"\s+")
 
 GDELT_API = "https://api.gdeltproject.org/api/v2/doc/doc"
@@ -39,6 +40,13 @@ def clean_text(value: str | None, limit: int = 1000) -> str:
         return ""
     text = html.unescape(TAG_RE.sub(" ", value))
     return WS_RE.sub(" ", text).strip()[:limit]
+
+
+def content_html(entry) -> str:
+    """Full article HTML if the feed includes it (WordPress feeds usually do), minus scripts/embeds."""
+    parts = entry.get("content") or []
+    html_text = max((c.get("value", "") for c in parts), key=len, default="")
+    return UNSAFE_RE.sub("", html_text).strip()[:200_000]
 
 
 def to_datetime(struct) -> datetime | None:
@@ -172,6 +180,7 @@ class NewsSpider(scrapy.Spider):
                 "title": title,
                 "url": link,
                 "summary": summary,
+                "content": content_html(e),
                 "author": clean_text(e.get("author"), 200) or None,
                 "published_at": to_datetime(e.get("published_parsed") or e.get("updated_parsed")),
                 "feed_url": feed_url,
@@ -218,6 +227,7 @@ class NewsSpider(scrapy.Spider):
                 "title": title,
                 "url": link,
                 "summary": "",
+                "content": "",
                 "author": None,
                 "published_at": published,
                 "feed_url": feed_url,
