@@ -58,7 +58,9 @@ export default async function SourcesPage() {
                       <div key={f.feed_url} className="feed-line">
                         <span className={f.consecutive_failures ? "dot bad" : "dot ok"} />
                         <a href={f.feed_url} target="_blank" rel="noreferrer" className="trunc">
-                          {f.feed_url.includes("news.google.com") ? "Google News search" : f.feed_url}
+                          {f.feed_url.includes("api.gdeltproject.org")
+                            ? `GDELT search: ${decodeURIComponent(f.feed_url).match(/domain:(\S+)/)?.[1] ?? ""}`
+                            : f.feed_url}
                         </a>
                         {f.consecutive_failures > 0 && <span className="err">{f.last_error}</span>}
                       </div>

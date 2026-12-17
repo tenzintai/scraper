@@ -28,10 +28,14 @@ def find_matches(text: str, keywords: list[tuple[str, re.Pattern]]) -> list[str]
     return [kw for kw, rx in keywords if rx.search(text)]
 
 
-def google_query(keywords: list[tuple[str, re.Pattern]]) -> str:
-    """Builds the keyword part of a Google News search: (tibet OR "dalai lama" OR himalaya ...)."""
+def search_query(keywords: list[tuple[str, re.Pattern]]) -> str:
+    """Keyword part of a GDELT search: (tibet OR "dalai lama" OR himalaya ...)."""
     terms = []
     for kw, _ in keywords:
         term = kw.rstrip("*").strip()
+        if len(term) < 3:          # GDELT rejects very short words
+            continue
         terms.append(f'"{term}"' if (" " in term or "-" in term) else term)
-    return "(" + " OR ".join(terms) + ")" if terms else ""
+    if not terms:
+        return ""
+    return terms[0] if len(terms) == 1 else "(" + " OR ".join(terms) + ")"

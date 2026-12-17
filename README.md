@@ -4,8 +4,9 @@
 
 **Keyword-only:** articles are saved only if the headline or summary mentions one of your keywords
 (managed on the dashboard's Keywords page). Sources marked `save_all: true` in `scraper/feeds.yaml`
-(the Tibet-focused ones) keep every article. Sites without RSS are searched on Google News for
-your keywords directly.
+(the Tibet-focused ones) keep every article. Sites without usable RSS (Reuters, AP, CNN, Hindustan Times,
+The Times, Kyodo, Washington Post) are searched through GDELT, a free public news database API,
+for your keywords directly.
 
 Keyword rules: whole words, capitals ignored (`Kham` won't match "Khamenei"); `*` at the end means
 any ending (`Himalaya*` = Himalaya, Himalayas, Himalayan); phrases work (`Dalai Lama`).

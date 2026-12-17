@@ -2,8 +2,9 @@
 #
 # Each source has a name and either:
 #   feeds:   one or more RSS/Atom feed URLs
-#   google:  a domain. The spider searches Google News for that site + your keywords
-#            (used for sites with no working RSS of their own).
+#   gdelt:   a domain. The spider searches the GDELT news database (free public API)
+#            for that site's articles from the last 24h that mention your keywords.
+#            Used for sites with no usable RSS. Headline + link only, no summary.
 #
 # save_all: true   -> keep every article from this source, even without a keyword match
 #                     (for Tibet-focused or non-English sources). Default is false:
@@ -47,8 +48,7 @@ sources:
       - https://foreignpolicy.com/feed/
 
   - name: Washington Post
-    feeds:
-      - https://www.washingtonpost.com/arcio/rss/
+    gdelt: washingtonpost.com   # their RSS stalls automated requests
 
   - name: Wall Street Journal
     feeds:
@@ -74,16 +74,16 @@ sources:
     feeds:
       - https://www.theatlantic.com/feed/all/
 
-  # --- No working RSS: Google News search (site + keywords) ------------------
+  # --- No usable RSS: GDELT search (site + keywords) ------------------------
   - name: Reuters
-    google: reuters.com
+    gdelt: reuters.com
   - name: Associated Press
-    google: apnews.com
+    gdelt: apnews.com
   - name: CNN
-    google: cnn.com
+    gdelt: cnn.com
   - name: Hindustan Times
-    google: hindustantimes.com
+    gdelt: hindustantimes.com
   - name: The Times
-    google: thetimes.com
+    gdelt: thetimes.com
   - name: Kyodo News
-    google: english.kyodonews.net
+    gdelt: kyodonews.net
