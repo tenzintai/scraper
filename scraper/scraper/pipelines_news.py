@@ -1,15 +1,16 @@
 import os
-import re
 
 import psycopg
+from scrapy.exceptions import DropItem
 
 from .alerts import notify
+from .keywords import find_matches, load_keywords
 
 FEED_FAILURE_ALERT_AFTER = 3  # alert once a feed has failed this many runs in a row
 
 
 class NewsPipeline:
-    """Saves new articles, sends keyword alerts, tracks feed health."""
+    """Keeps only keyword matches (except save_all sources), sends alerts, tracks feed health."""
 
     @classmethod
     def from_crawler(cls, crawler):
@@ -26,26 +27,31 @@ class NewsPipeline:
         self.run_id = self.conn.execute(
             "INSERT INTO runs (spider) VALUES (%s) RETURNING id", (spider.name,)
         ).fetchone()[0]
-        rows = self.conn.execute("SELECT keyword FROM keywords WHERE active").fetchall()
-        # Match at the start of a word, case-insensitive: "tibet" matches "Tibetan", "ai" won't match "said"
-        self.keywords = [(kw, re.compile(r"(?<!\w)" + re.escape(kw), re.I)) for (kw,) in rows]
+        self.keywords = load_keywords(self.conn)
+        if not self.keywords:
+            spider.logger.warning("No active keywords: saving every article")
         self.seen = 0
+        self.skipped = 0
         self.new = 0
         self.alerts = []
 
     def process_item(self, item):
+        spider = self.crawler.spider
         self.seen += 1
+        hits = find_matches(f"{item['title']} {item['summary']}", self.keywords)
+        if self.keywords and not hits and item["source"] not in spider.save_all_sources:
+            self.skipped += 1
+            raise DropItem("no keyword match")
+
         row = self.conn.execute(
-            """INSERT INTO articles (source, title, url, summary, author, published_at, feed_url)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """INSERT INTO articles (source, title, url, summary, author, published_at, feed_url, matched_keywords)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (url) DO NOTHING RETURNING id""",
             (item["source"], item["title"], item["url"], item["summary"],
-             item["author"], item["published_at"], item["feed_url"]),
+             item["author"], item["published_at"], item["feed_url"], hits),
         ).fetchone()
         if row:
             self.new += 1
-            text = f"{item['title']} {item['summary']}"
-            hits = [kw for kw, rx in self.keywords if rx.search(text)]
             if hits:
                 self.alerts.append(
                     f"📰 **{item['source']}**: {item['title']}\n🔎 {', '.join(hits)}\n<{item['url']}>"
@@ -79,12 +85,18 @@ class NewsPipeline:
                         f"⚠️ Feed failing: {st['source']}",
                         f"{url}\nFailed {row[0]} runs in a row. Last error: {st['error']}",
                     )
+        # Feeds removed from feeds.yaml (or old Google URLs after keyword changes) drop off after a week
+        c.execute("DELETE FROM feed_status WHERE last_checked < now() - interval '7 days'")
 
         c.execute(
             """UPDATE runs SET finished_at=now(), status=%s, items_scraped=%s,
                    new_items=%s, changes=%s, errors=%s WHERE id=%s""",
             ("finished" if not failed else "finished_with_errors",
              self.seen, self.new, len(self.alerts), len(failed), self.run_id),
+        )
+        spider.logger.info(
+            "Articles seen: %s, skipped (no keyword): %s, newly saved: %s",
+            self.seen, self.skipped, self.new,
         )
 
         days = int(os.getenv("RETENTION_DAYS", "365") or 0)

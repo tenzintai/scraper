@@ -1,12 +1,39 @@
 # News sources for the `news` spider.
-# Add a site: copy a block, give it a name and one or more feed URLs.
-# Remove a site: delete its block (or put # in front of each line).
 #
-# Sites with no working RSS of their own use a Google News search feed:
-#   https://news.google.com/rss/search?q=when:24h+site:DOMAIN&hl=en-US&gl=US&ceid=US:en
-# Those give headline + link only (no summary), max 100 stories per check.
+# Each source has a name and either:
+#   feeds:   one or more RSS/Atom feed URLs
+#   google:  a domain. The spider searches Google News for that site + your keywords
+#            (used for sites with no working RSS of their own).
+#
+# save_all: true   -> keep every article from this source, even without a keyword match
+#                     (for Tibet-focused or non-English sources). Default is false:
+#                     only articles that match a keyword are saved.
+#
+# Add a site: copy a block. Remove a site: delete its block.
 
 sources:
+  # --- Tibet-focused sources: everything is relevant, so save all -------------
+  - name: Tibet Watch
+    save_all: true
+    feeds:
+      - https://tibetwatch.org/feed/
+
+  - name: TCHRD
+    save_all: true
+    feeds:
+      - https://tchrd.org/feed/
+
+  - name: Tibet Times
+    save_all: true
+    feeds:
+      - https://en.tibettimes.net/feed/
+
+  - name: Voice of Tibet
+    save_all: true            # mostly Tibetan-language headlines
+    feeds:
+      - https://vot.org/feed/
+
+  # --- General news: only articles matching your keywords are saved ----------
   - name: RFA
     feeds:
       - https://www.rfa.org/arc/outboundfeeds/english/rss/
@@ -23,18 +50,6 @@ sources:
     feeds:
       - https://www.washingtonpost.com/arcio/rss/
 
-  - name: The Times
-    feeds:
-      - https://news.google.com/rss/search?q=when:24h+site:thetimes.com&hl=en-GB&gl=GB&ceid=GB:en
-
-  - name: CNN
-    feeds:
-      - https://news.google.com/rss/search?q=when:24h+site:cnn.com&hl=en-US&gl=US&ceid=US:en
-
-  - name: Hindustan Times
-    feeds:
-      - https://news.google.com/rss/search?q=when:24h+site:hindustantimes.com&hl=en-IN&gl=IN&ceid=IN:en
-
   - name: Wall Street Journal
     feeds:
       - https://feeds.content.dowjones.io/public/rss/RSSWorldNews
@@ -42,14 +57,6 @@ sources:
       - https://feeds.content.dowjones.io/public/rss/socialpoliticsfeed
       - https://feeds.content.dowjones.io/public/rss/RSSMarketsMain
       - https://feeds.content.dowjones.io/public/rss/RSSOpinion
-
-  - name: Associated Press
-    feeds:
-      - https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-US&gl=US&ceid=US:en
-
-  - name: Reuters
-    feeds:
-      - https://news.google.com/rss/search?q=when:24h+site:reuters.com&hl=en-US&gl=US&ceid=US:en
 
   - name: France24
     feeds:
@@ -67,6 +74,16 @@ sources:
     feeds:
       - https://www.theatlantic.com/feed/all/
 
+  # --- No working RSS: Google News search (site + keywords) ------------------
+  - name: Reuters
+    google: reuters.com
+  - name: Associated Press
+    google: apnews.com
+  - name: CNN
+    google: cnn.com
+  - name: Hindustan Times
+    google: hindustantimes.com
+  - name: The Times
+    google: thetimes.com
   - name: Kyodo News
-    feeds:
-      - https://news.google.com/rss/search?q=when:24h+site:english.kyodonews.net&hl=en-US&gl=US&ceid=US:en
+    google: english.kyodonews.net

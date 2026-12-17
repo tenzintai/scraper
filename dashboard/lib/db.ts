@@ -1,11 +1,11 @@
 import postgres from "postgres";
 
-type Sql = ReturnType<typeof postgres>;
+export type Sql = ReturnType<typeof postgres>;
 
 // Opens a fresh connection for each request and always closes it.
 // Keeping one connection open between requests can hang on Vercel: the function
 // is frozen while idle, the connection goes stale, and the next query waits forever.
-export async function withDb<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
+export async function withDb<T>(fn: (sql: Sql) => Promise<T>, limitMs = 15_000): Promise<T> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set in Vercel → Settings → Environment Variables");
   const sql = postgres(url, {
@@ -16,7 +16,10 @@ export async function withDb<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Database took longer than 15 seconds to answer")), 15_000);
+    timer = setTimeout(
+      () => reject(new Error(`Database took longer than ${limitMs / 1000} seconds to answer`)),
+      limitMs,
+    );
   });
   try {
     return await Promise.race([fn(sql), limit]);

@@ -2,6 +2,19 @@
 
 ## News monitor (main job)
 
+**Keyword-only:** articles are saved only if the headline or summary mentions one of your keywords
+(managed on the dashboard's Keywords page). Sources marked `save_all: true` in `scraper/feeds.yaml`
+(the Tibet-focused ones) keep every article. Sites without RSS are searched on Google News for
+your keywords directly.
+
+Keyword rules: whole words, capitals ignored (`Kham` won't match "Khamenei"); `*` at the end means
+any ending (`Himalaya*` = Himalaya, Himalayas, Himalayan); phrases work (`Dalai Lama`).
+
+**Export:** on the News page, set filters, then Export CSV or Export Excel. The file contains exactly
+the filtered articles (all pages, up to 50,000).
+
+Upgrading from the earlier version: run `db/keyword_update.sql` once in the Supabase SQL Editor.
+
 Every hour, `.github/workflows/news.yml` reads every feed in `scraper/feeds.yaml` (14 sources),
 saves new articles to the `articles` table, and alerts Discord/email when a new article matches a keyword.
 The dashboard home page lists all articles, lets you search and filter them, and lets you add or remove keywords.

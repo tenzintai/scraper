@@ -1,5 +1,6 @@
 """
-Reads every feed listed in scraper/feeds.yaml and yields one item per article.
+Reads every source in scraper/feeds.yaml and yields one item per article.
+The pipeline then keeps only articles that match a keyword (unless the source has save_all).
 
 Run all:          scrapy crawl news
 Run some:         scrapy crawl news -a only="Reuters,RFA"
@@ -10,10 +11,14 @@ import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote_plus
 
 import feedparser
+import psycopg
 import scrapy
 import yaml
+
+from ..keywords import google_query, load_keywords
 
 DEFAULT_FEEDS_FILE = Path(__file__).resolve().parents[2] / "feeds.yaml"
 TAG_RE = re.compile(r"<[^>]+>")
@@ -33,6 +38,11 @@ def to_datetime(struct) -> datetime | None:
     return datetime.fromtimestamp(calendar.timegm(struct), tz=timezone.utc)
 
 
+def google_news_url(domain: str, keyword_part: str) -> str:
+    q = f"when:24h site:{domain}" + (f" {keyword_part}" if keyword_part else "")
+    return f"https://news.google.com/rss/search?q={quote_plus(q)}&hl=en-US&gl=US&ceid=US:en"
+
+
 class NewsSpider(scrapy.Spider):
     name = "news"
     custom_settings = {
@@ -50,12 +60,20 @@ class NewsSpider(scrapy.Spider):
         if only:
             wanted = {s.strip().lower() for s in only.split(",") if s.strip()}
             self.sources = [s for s in self.sources if s["name"].lower() in wanted]
+        # Sources whose every article is kept, regardless of keywords
+        self.save_all_sources = {s["name"] for s in self.sources if s.get("save_all")}
         # feed_url -> {"source", "items", "error"}; written to feed_status by the pipeline
         self.feed_stats = {}
 
     async def start(self):
+        with psycopg.connect(os.environ["DATABASE_URL"], prepare_threshold=None) as conn:
+            keyword_part = google_query(load_keywords(conn))
+
         for src in self.sources:
-            for url in src["feeds"]:
+            urls = list(src.get("feeds") or [])
+            if src.get("google"):
+                urls.append(google_news_url(src["google"], keyword_part))
+            for url in urls:
                 self.feed_stats[url] = {"source": src["name"], "items": 0, "error": None}
                 yield scrapy.Request(
                     url,
@@ -68,6 +86,8 @@ class NewsSpider(scrapy.Spider):
     def parse_feed(self, response, source, feed_url):
         d = feedparser.parse(response.body)
         if not d.entries:
+            if "news.google.com" in feed_url and not d.get("bozo"):
+                return  # Google search with no results in the last 24h is normal
             reason = str(d.get("bozo_exception") or "feed returned no articles")
             self.feed_stats[feed_url]["error"] = reason[:300]
             self.logger.warning("%s: %s (%s)", source, reason, feed_url)
