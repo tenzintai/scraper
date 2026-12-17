@@ -1,0 +1,67 @@
+name: backfill
+
+# One-off: fills the database with older matching articles from GDELT.
+# Run it from Actions -> backfill -> Run workflow. Safe to run again: articles already saved are skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Start date (YYYY-MM-DD), or 'quarter' for the start of this quarter"
+        default: "quarter"
+      until:
+        description: "End date (YYYY-MM-DD), blank = today"
+        default: ""
+      only:
+        description: "Only these sources, comma-separated (blank = all)"
+        default: ""
+
+concurrency:
+  group: news   # never runs at the same time as the hourly job
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: scraper
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      SMTP_FROM: ${{ secrets.SMTP_FROM }}
+      ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+      SINCE: ${{ github.event.inputs.since }}
+      UNTIL: ${{ github.event.inputs.until }}
+      ONLY: ${{ github.event.inputs.only }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scraper/requirements.txt
+
+      - run: pip install -r requirements.txt
+
+      - name: Backfill from GDELT
+        run: |
+          set -o pipefail
+          ARGS=(-a "since=${SINCE:-quarter}")
+          [ -n "$UNTIL" ] && ARGS+=(-a "until=$UNTIL")
+          [ -n "$ONLY" ] && ARGS+=(-a "only=$ONLY")
+          scrapy crawl news "${ARGS[@]}" -s LOG_LEVEL=INFO 2>&1 | tee backfill.log
+          echo "-----"; grep -E "Backfill done|error:" backfill.log || true
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: backfill-log
+          path: scraper/backfill.log
+          retention-days: 14
