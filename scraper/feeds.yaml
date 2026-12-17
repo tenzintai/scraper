@@ -39,6 +39,24 @@ sources:
     feeds:
       - https://vot.org/feed/
 
+  - name: Phayul
+    domain: phayul.com
+    save_all: true
+    feeds:
+      - https://www.phayul.com/feed/
+
+  - name: Tibetan Review
+    domain: tibetanreview.net
+    save_all: true
+    feeds:
+      - https://www.tibetanreview.net/feed/
+
+  - name: International Campaign for Tibet
+    domain: savetibet.org
+    save_all: true
+    feeds:
+      - https://savetibet.org/feed/
+
   # --- General news: only articles matching your keywords are saved ----------
   - name: RFA
     domain: rfa.org
@@ -85,6 +103,11 @@ sources:
     domain: theatlantic.com
     feeds:
       - https://www.theatlantic.com/feed/all/
+
+  - name: VOA
+    domain: voanews.com
+    feeds:
+      - https://www.voanews.com/api/zobo_egviy   # East Asia
 
   # --- No usable RSS: GDELT search (site + keywords) ------------------------
   - name: Reuters
