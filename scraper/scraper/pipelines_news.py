@@ -1,4 +1,5 @@
 import os
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import psycopg
 from scrapy.exceptions import DropItem
@@ -7,6 +8,18 @@ from .alerts import notify
 from .keywords import find_matches, load_keywords
 
 FEED_FAILURE_ALERT_AFTER = 3  # alert once a feed has failed this many runs in a row
+
+# Tracking parameters that make the same article look like different URLs
+TRACKING_PREFIXES = ("utm_", "mod", "cmpid", "smid", "ref", "taid", "ito", "xtor", "at_")
+
+
+def normalize_url(url: str) -> str:
+    """Same article from RSS and GDELT -> same URL, so it's only saved once."""
+    p = urlsplit(url.strip())
+    query = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True)
+             if not k.lower().startswith(TRACKING_PREFIXES)]
+    scheme = "https" if p.scheme in ("http", "https") else p.scheme
+    return urlunsplit((scheme, p.netloc.lower(), p.path, urlencode(query), ""))
 
 
 class NewsPipeline:
@@ -24,8 +37,10 @@ class NewsPipeline:
         if not dsn:
             raise RuntimeError("DATABASE_URL is not set")
         self.conn = psycopg.connect(dsn, autocommit=True, prepare_threshold=None)
+        self.backfill = getattr(spider, "backfill", False)
         self.run_id = self.conn.execute(
-            "INSERT INTO runs (spider) VALUES (%s) RETURNING id", (spider.name,)
+            "INSERT INTO runs (spider) VALUES (%s) RETURNING id",
+            (spider.name + ("-backfill" if self.backfill else ""),),
         ).fetchone()[0]
         self.keywords = load_keywords(self.conn)
         if not self.keywords:
@@ -47,12 +62,13 @@ class NewsPipeline:
             """INSERT INTO articles (source, title, url, summary, author, published_at, feed_url, matched_keywords)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (url) DO NOTHING RETURNING id""",
-            (item["source"], item["title"], item["url"], item["summary"],
-             item["author"], item["published_at"], item["feed_url"], hits),
+            (item["source"], item["title"], normalize_url(item["url"]), item["summary"],
+             item["author"], item["published_at"],
+             "GDELT backfill" if self.backfill else item["feed_url"], hits),
         ).fetchone()
         if row:
             self.new += 1
-            if hits:
+            if hits and not self.backfill:  # no alert flood for old articles
                 self.alerts.append(
                     f"📰 **{item['source']}**: {item['title']}\n🔎 {', '.join(hits)}\n<{item['url']}>"
                 )
@@ -61,6 +77,25 @@ class NewsPipeline:
     def close_spider(self):
         spider = self.crawler.spider
         c = self.conn
+        if self.backfill:
+            errors = spider.backfill_errors
+            c.execute(
+                """UPDATE runs SET finished_at=now(), status=%s, items_scraped=%s,
+                       new_items=%s, changes=0, errors=%s WHERE id=%s""",
+                ("finished" if not errors else "finished_with_errors",
+                 self.seen, self.new, len(errors), self.run_id),
+            )
+            c.close()
+            spider.logger.info(
+                "Backfill done: %s GDELT requests, %s articles seen, %s skipped (no keyword), %s newly saved, %s errors",
+                spider.backfill_requests, self.seen, self.skipped, self.new, len(errors),
+            )
+            for e in errors[:30]:
+                spider.logger.info("  error: %s", e)
+            notify("Backfill finished",
+                   f"{self.new} articles added ({spider.since:%d %b %Y} → {spider.until:%d %b %Y}). "
+                   f"{len(errors)} request(s) failed.")
+            return
         failed = []
         for url, st in spider.feed_stats.items():
             ok = st["error"] is None

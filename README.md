@@ -11,6 +11,11 @@ for your keywords directly.
 Keyword rules: whole words, capitals ignored (`Kham` won't match "Khamenei"); `*` at the end means
 any ending (`Himalaya*` = Himalaya, Himalayas, Himalayan); phrases work (`Dalai Lama`).
 
+**Backfill (older articles):** Actions → backfill → Run workflow. By default it fills in everything
+from the start of the current quarter until today, searching GDELT for every source in `feeds.yaml`
+that has a `domain:` or `gdelt:`. Safe to re-run; existing articles are skipped. The hourly job then
+keeps adding new ones. You can also give exact dates (`since` / `until`) or limit it to some sources.
+
 **Export:** on the News page, set filters, then Export CSV or Export Excel. The file contains exactly
 the filtered articles (all pages, up to 50,000).
 

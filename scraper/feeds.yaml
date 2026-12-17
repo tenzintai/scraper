@@ -2,6 +2,7 @@
 #
 # Each source has a name and either:
 #   feeds:   one or more RSS/Atom feed URLs
+#   domain:  the site's web address; used by the backfill to search GDELT for older articles
 #   gdelt:   a domain. The spider searches the GDELT news database (free public API)
 #            for that site's articles from the last 24h that mention your keywords.
 #            Used for sites with no usable RSS. Headline + link only, no summary.
@@ -15,35 +16,42 @@
 sources:
   # --- Tibet-focused sources: everything is relevant, so save all -------------
   - name: Tibet Watch
+    domain: tibetwatch.org
     save_all: true
     feeds:
       - https://tibetwatch.org/feed/
 
   - name: TCHRD
+    domain: tchrd.org
     save_all: true
     feeds:
       - https://tchrd.org/feed/
 
   - name: Tibet Times
+    domain: tibettimes.net
     save_all: true
     feeds:
       - https://en.tibettimes.net/feed/
 
   - name: Voice of Tibet
+    domain: vot.org
     save_all: true            # mostly Tibetan-language headlines
     feeds:
       - https://vot.org/feed/
 
   # --- General news: only articles matching your keywords are saved ----------
   - name: RFA
+    domain: rfa.org
     feeds:
       - https://www.rfa.org/arc/outboundfeeds/english/rss/
 
   - name: The Economist
+    domain: economist.com
     feeds:
       - https://www.economist.com/latest/rss.xml
 
   - name: Foreign Policy
+    domain: foreignpolicy.com
     feeds:
       - https://foreignpolicy.com/feed/
 
@@ -51,6 +59,7 @@ sources:
     gdelt: washingtonpost.com   # their RSS stalls automated requests
 
   - name: Wall Street Journal
+    domain: wsj.com
     feeds:
       - https://feeds.content.dowjones.io/public/rss/RSSWorldNews
       - https://feeds.content.dowjones.io/public/rss/RSSUSnews
@@ -59,10 +68,12 @@ sources:
       - https://feeds.content.dowjones.io/public/rss/RSSOpinion
 
   - name: France24
+    domain: france24.com
     feeds:
       - https://www.france24.com/en/rss
 
   - name: Bloomberg
+    domain: bloomberg.com
     feeds:
       - https://www.bloomberg.com/feeds/news.rss
       - https://www.bloomberg.com/feeds/politics/news.rss
@@ -71,6 +82,7 @@ sources:
       - https://www.bloomberg.com/feeds/technology/news.rss
 
   - name: The Atlantic
+    domain: theatlantic.com
     feeds:
       - https://www.theatlantic.com/feed/all/
 
